@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   Ban,
   BellRing,
+  CheckCircle2,
   Gamepad2,
   Lock,
   Receipt,
@@ -28,6 +29,7 @@ type ActiveModal = "wifi" | "waiter" | "bill" | "quiz" | null;
 
 export function OrderTrackingPage() {
   const { orderId } = useParams<{ orderId: string }>();
+  const navigate = useNavigate();
   const {
     getOrderById,
     hasOrderAccess,
@@ -41,6 +43,16 @@ export function OrderTrackingPage() {
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [reviewModalDismissed, setReviewModalDismissed] = useState(false);
+  const [reviewThankYouToast, setReviewThankYouToast] = useState(false);
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const order = getOrderById(orderId);
 
@@ -209,6 +221,14 @@ export function OrderTrackingPage() {
       rating: payload.rating,
       comment: payload.comment,
     });
+    setReviewModalDismissed(true);
+    setReviewThankYouToast(true);
+    if (redirectTimerRef.current !== null) {
+      window.clearTimeout(redirectTimerRef.current);
+    }
+    redirectTimerRef.current = window.setTimeout(() => {
+      navigate("/", { replace: true });
+    }, 1500);
   };
 
   return (
@@ -418,12 +438,21 @@ export function OrderTrackingPage() {
             </div>
             <OrderReviewCard
               existingReview={existingReview}
-              onSubmit={(payload) => {
-                handleSubmitReview(payload);
-                setReviewModalDismissed(true);
-              }}
+              onSubmit={handleSubmitReview}
             />
           </div>
+        </div>
+      )}
+
+      {/* Brief Thank-You Toast before redirecting home */}
+      {reviewThankYouToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-modal-in fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-2xl ring-1 ring-emerald-400/40"
+        >
+          <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
+          <span>Thank you for your feedback! See you again soon.</span>
         </div>
       )}
     </div>

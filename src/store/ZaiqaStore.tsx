@@ -858,6 +858,10 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
         reportError("Couldn't save review.", err);
       });
 
+      // End guest tracking session cleanly so no leftover "Track Order" pill remains
+      localRepository.saveActiveOrderId(null);
+      setActiveOrderId(null);
+
       return review;
     },
     [reportError]
