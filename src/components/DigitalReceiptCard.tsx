@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Check, Copy, Printer } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Home, Printer } from "lucide-react";
 import { ZaiqaLogo } from "./ZaiqaLogo";
 import type { Order } from "../types/restaurant";
 import { formatPKR } from "../utils/format";
@@ -7,6 +7,7 @@ import { formatPKR } from "../utils/format";
 interface DigitalReceiptCardProps {
   order: Order;
   getAddonLabel: (itemId: string) => string | undefined;
+  onDone?: () => void;
 }
 
 function formatReceiptDateTime(iso: string): string {
@@ -26,8 +27,10 @@ function formatReceiptDateTime(iso: string): string {
 export function DigitalReceiptCard({
   order,
   getAddonLabel,
+  onDone,
 }: DigitalReceiptCardProps) {
   const [copied, setCopied] = useState(false);
+  const afterPrintHandlerRef = useRef<(() => void) | null>(null);
   const isPaid = order.status === "paid";
   const paymentMethod = order.paymentMethod ?? "Cash";
   const timestamp = formatReceiptDateTime(order.paidAt ?? order.createdAt);
@@ -37,6 +40,15 @@ export function DigitalReceiptCard({
     const timer = window.setTimeout(() => setCopied(false), 2200);
     return () => window.clearTimeout(timer);
   }, [copied]);
+
+  useEffect(() => {
+    return () => {
+      if (afterPrintHandlerRef.current) {
+        window.removeEventListener("afterprint", afterPrintHandlerRef.current);
+        afterPrintHandlerRef.current = null;
+      }
+    };
+  }, []);
 
   const buildPlainTextReceipt = (): string => {
     const statusLine = isPaid ? "PAID ✓" : "UNPAID • Pay at Counter";
@@ -97,6 +109,18 @@ export function DigitalReceiptCard({
   };
 
   const handlePrint = () => {
+    if (afterPrintHandlerRef.current) {
+      window.removeEventListener("afterprint", afterPrintHandlerRef.current);
+      afterPrintHandlerRef.current = null;
+    }
+    if (onDone) {
+      const listener = () => {
+        afterPrintHandlerRef.current = null;
+        onDone();
+      };
+      afterPrintHandlerRef.current = listener;
+      window.addEventListener("afterprint", listener, { once: true });
+    }
     window.print();
   };
 
@@ -231,23 +255,34 @@ export function DigitalReceiptCard({
 
       {/* Action Buttons Below Receipt — ONLY shown AFTER payment */}
       {isPaid && (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 print:hidden">
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#171717] px-4 py-3 text-sm font-semibold text-white ring-1 ring-white/12 transition-colors hover:bg-[#202020] active:scale-[0.98]"
-          >
-            <Printer className="h-4 w-4 text-[#FF6B2C]" />
-            Download / Print Bill
-          </button>
+        <div className="space-y-2.5 print:hidden">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#171717] px-4 py-3 text-sm font-semibold text-white ring-1 ring-white/12 transition-colors hover:bg-[#202020] active:scale-[0.98]"
+            >
+              <Printer className="h-4 w-4 text-[#FF6B2C]" />
+              Download / Print Bill
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onDone?.()}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#0D0D0D] px-4 py-3 text-sm font-semibold text-[#A1A1AA] ring-1 ring-white/12 transition-colors hover:bg-[#1E1E1E] hover:text-white active:scale-[0.98]"
+            >
+              <Home className="h-4 w-4" />
+              Done / Back to Home
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={handleCopyText}
-            className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-colors active:scale-[0.98] ${
+            className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors active:scale-[0.98] ${
               copied
                 ? "bg-emerald-600 text-white"
-                : "bg-[#171717] text-white ring-1 ring-white/12 hover:bg-[#202020]"
+                : "bg-[#171717] text-white ring-1 ring-white/10 hover:bg-[#202020]"
             }`}
           >
             {copied ? (

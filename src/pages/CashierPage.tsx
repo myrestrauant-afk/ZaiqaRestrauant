@@ -6,8 +6,10 @@ import {
   BellRing,
   CheckCircle2,
   Lock,
+  Printer,
   Receipt,
 } from "lucide-react";
+import { CashierReceiptModal } from "../components/CashierReceiptModal";
 import { PIN_SESSION_KEYS } from "../components/StaffPinGate";
 import { ZaiqaLogo } from "../components/ZaiqaLogo";
 import { useZaiqaStore } from "../store/ZaiqaStore";
@@ -79,6 +81,7 @@ export function CashierPage() {
   const [selectedMethods, setSelectedMethods] = useState<
     Record<string, PaymentMethod>
   >({});
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -365,7 +368,7 @@ export function CashierPage() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-2xl bg-[#171717] ring-1 ring-white/8">
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className="w-full min-w-[740px] text-left text-sm">
                 <thead className="border-b border-white/8 bg-[#121212] text-xs font-semibold uppercase tracking-wide text-[#A1A1AA]">
                   <tr>
                     <th className="px-4 py-3">Order ID</th>
@@ -373,7 +376,8 @@ export function CashierPage() {
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Payment</th>
                     <th className="px-4 py-3">Total</th>
-                    <th className="px-4 py-3 text-right">Paid Time</th>
+                    <th className="px-4 py-3">Paid Time</th>
+                    <th className="px-4 py-3 text-right">Receipt</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/8">
@@ -400,8 +404,18 @@ export function CashierPage() {
                         <td className="px-4 py-3 font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
                           {formatPKR(order.totalPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-[#A1A1AA] tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-[#A1A1AA] tabular-nums whitespace-nowrap">
                           {formatOrderTime(order.paidAt ?? order.createdAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setReceiptOrder(order)}
+                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0D0D0D] px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/12 transition-colors hover:bg-[#202020] hover:ring-[#FF6B2C]/50 active:scale-[0.98]"
+                          >
+                            <Printer className="h-3.5 w-3.5 text-[#FF6B2C]" />
+                            Print Receipt
+                          </button>
                         </td>
                       </tr>
                     );
@@ -423,6 +437,15 @@ export function CashierPage() {
           <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
           {toastMessage}
         </div>
+      )}
+
+      {/* Thermal Receipt Preview & Print Modal */}
+      {receiptOrder && (
+        <CashierReceiptModal
+          order={receiptOrder}
+          getAddonLabel={getAddonLabel}
+          onClose={() => setReceiptOrder(null)}
+        />
       )}
     </div>
   );

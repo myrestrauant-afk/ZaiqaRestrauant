@@ -102,6 +102,7 @@ interface ZaiqaStoreValue {
   updateCartQuantity: (cartKey: string, delta: number) => void;
   removeFromCart: (cartKey: string) => void;
   clearCart: () => void;
+  clearActiveOrder: () => void;
   placeOrder: (input: PlaceOrderInput) => Promise<Order | null>;
   appendItemsToOrder: (orderId: string) => Promise<Order | null>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
@@ -505,6 +506,11 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
 
   const clearCart = useCallback(() => {
     setCart([]);
+  }, []);
+
+  const clearActiveOrder = useCallback(() => {
+    localRepository.saveActiveOrderId(null);
+    setActiveOrderId(null);
   }, []);
 
   const occupiedTables = useMemo(() => {
@@ -1045,6 +1051,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
       updateCartQuantity,
       removeFromCart,
       clearCart,
+      clearActiveOrder,
       placeOrder,
       appendItemsToOrder,
       updateOrderStatus,
@@ -1080,6 +1087,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
       updateCartQuantity,
       removeFromCart,
       clearCart,
+      clearActiveOrder,
       placeOrder,
       appendItemsToOrder,
       updateOrderStatus,
