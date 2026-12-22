@@ -1,0 +1,6 @@
+{
+  "name": "Zaiqa",
+  "description": "Dark-mode QR table ordering menu for Zaiqa restaurant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
