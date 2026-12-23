@@ -9,6 +9,8 @@ export type KitchenStation = "Tandoor" | "Curry" | "Drinks";
 
 export type SpiceLevel = 0 | 1 | 2 | 3;
 
+export type SpiceChoice = "Mild" | "Medium" | "Spicy";
+
 export type OrderStatus =
   | "pending_approval"
   | "cooking"
@@ -29,6 +31,8 @@ export interface MenuItem {
   priceHalf?: number;
   allergens: string[];
   spiceLevel: SpiceLevel;
+  allowSpiceChoice?: boolean;
+  imageUrl?: string;
   addonName?: string;
   addonPrice?: number;
   available: boolean;
@@ -40,6 +44,7 @@ export interface OrderItem {
   station: KitchenStation;
   size: ItemSize;
   includeAddon: boolean;
+  spiceChoice?: SpiceChoice;
   unitPrice: number;
   quantity: number;
   addedAt?: string;
@@ -60,6 +65,7 @@ export interface Order {
   paymentMethod?: PaymentMethod;
   billRequested?: boolean;
   accessToken?: string;
+  orderNote?: string;
 }
 
 export interface RestaurantSettings {
@@ -109,6 +115,7 @@ export interface CartItem {
   size: ItemSize;
   hasHalfOption: boolean;
   includeAddon: boolean;
+  spiceChoice?: SpiceChoice;
   addonName?: string;
   addonPrice?: number;
   unitPrice: number;

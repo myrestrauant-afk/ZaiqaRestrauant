@@ -4,6 +4,7 @@ import {
   BellRing,
   Check,
   ChefHat,
+  MessageSquareText,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -193,8 +194,21 @@ export function FloorTableDrawer({
                             </span>
                             {item.name}
                           </p>
+                          {item.spiceChoice && (
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ${
+                                item.spiceChoice === "Spicy"
+                                  ? "bg-red-500/15 text-red-300 ring-red-500/35"
+                                  : item.spiceChoice === "Medium"
+                                    ? "bg-amber-500/15 text-amber-300 ring-amber-500/35"
+                                    : "bg-emerald-500/12 text-emerald-300 ring-emerald-500/30"
+                              }`}
+                            >
+                              {item.spiceChoice}
+                            </span>
+                          )}
                           {item.addedAt && (
-                            <span className="rounded bg-[#FF6B2C] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                            <span className="shrink-0 rounded bg-[#FF6B2C] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                               NEW
                             </span>
                           )}
@@ -209,6 +223,20 @@ export function FloorTableDrawer({
                   );
                 })}
               </ul>
+
+              {order.orderNote?.trim() && (
+                <div
+                  role="note"
+                  aria-label="Order special instructions"
+                  className="mt-4 flex items-start gap-2.5 rounded-2xl bg-amber-500/12 p-3.5 ring-1 ring-[#FF6B2C]/50"
+                >
+                  <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B2C]" />
+                  <p className="min-w-0 whitespace-pre-wrap text-sm leading-snug text-amber-100">
+                    <span className="font-bold text-[#FF6B2C]">Note: </span>
+                    {order.orderNote.trim()}
+                  </p>
+                </div>
+              )}
             </section>
           ) : (
             <div className="flex flex-col items-center justify-center rounded-2xl bg-[#0D0D0D] px-5 py-12 text-center ring-1 ring-white/8">

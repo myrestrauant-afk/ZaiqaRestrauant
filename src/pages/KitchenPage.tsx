@@ -5,6 +5,7 @@ import {
   Check,
   Clock,
   Lock,
+  MessageSquareText,
   UtensilsCrossed,
 } from "lucide-react";
 import { PIN_SESSION_KEYS } from "../components/StaffPinGate";
@@ -242,9 +243,11 @@ export function KitchenPage() {
                         const menuItem = menuItems.find(
                           (m) => m.id === item.itemId
                         );
-                        const spiceLabel = menuItem
-                          ? getSpiceLabel(menuItem.spiceLevel)
-                          : undefined;
+                        const spiceLabel = item.spiceChoice
+                          ? item.spiceChoice
+                          : menuItem
+                            ? getSpiceLabel(menuItem.spiceLevel)
+                            : undefined;
                         return (
                           <li
                             key={`${item.itemId}-${item.size}-${idx}`}
@@ -262,8 +265,21 @@ export function KitchenPage() {
                                 <span className="text-base font-semibold text-white">
                                   {item.name}
                                 </span>
+                                {item.spiceChoice && (
+                                  <span
+                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ${
+                                      item.spiceChoice === "Spicy"
+                                        ? "bg-red-500/20 text-red-300 ring-red-500/40"
+                                        : item.spiceChoice === "Medium"
+                                          ? "bg-amber-500/20 text-amber-300 ring-amber-500/40"
+                                          : "bg-emerald-500/15 text-emerald-300 ring-emerald-500/35"
+                                    }`}
+                                  >
+                                    {item.spiceChoice}
+                                  </span>
+                                )}
                                 {item.addedAt && (
-                                  <span className="rounded bg-[#FF6B2C] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                                  <span className="shrink-0 rounded bg-[#FF6B2C] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                                     NEW
                                   </span>
                                 )}
@@ -272,7 +288,9 @@ export function KitchenPage() {
                             <p className="mt-0.5 pl-7 text-xs text-[#A1A1AA] capitalize">
                               {item.size}
                               {addonLabel ? ` · + ${addonLabel}` : ""}
-                              {spiceLabel ? ` · ${spiceLabel}` : ""}
+                              {!item.spiceChoice && spiceLabel
+                                ? ` · ${spiceLabel}`
+                                : ""}
                               {stationFilter === "All Stations"
                                 ? ` · ${item.station}`
                                 : ""}
@@ -281,6 +299,21 @@ export function KitchenPage() {
                         );
                       })}
                     </ul>
+
+                    {/* Ticket Order Note Highlight */}
+                    {order.orderNote?.trim() && (
+                      <div
+                        role="note"
+                        aria-label="Special instructions"
+                        className="mx-4 mb-3 flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2.5 ring-1 ring-[#FF6B2C]/50"
+                      >
+                        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B2C]" />
+                        <p className="min-w-0 whitespace-pre-wrap text-xs font-medium leading-snug text-amber-100">
+                          <span className="font-bold text-[#FF6B2C]">Note: </span>
+                          {order.orderNote.trim()}
+                        </p>
+                      </div>
+                    )}
 
                     {/* Mark Ready Action */}
                     <div className="border-t border-white/8 p-3.5">

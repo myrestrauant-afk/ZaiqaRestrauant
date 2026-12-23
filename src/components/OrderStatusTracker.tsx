@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChefHat, Clock, ReceiptText, UtensilsCrossed } from "lucide-react";
+import { Check, ChefHat, Clock, MessageSquareText, ReceiptText, UtensilsCrossed } from "lucide-react";
 import type { Order } from "../types/restaurant";
 
 const COOKING_DURATION_SECONDS = 15 * 60;
@@ -213,6 +213,16 @@ export function OrderStatusTracker({ order }: OrderStatusTrackerProps) {
           </div>
         )}
       </div>
+
+      {order.orderNote && (
+        <div className="mt-3.5 flex items-start gap-2 rounded-xl bg-[#0D0D0D] px-3.5 py-2.5 text-left ring-1 ring-white/8">
+          <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FF6B2C]" />
+          <p className="min-w-0 text-xs leading-relaxed text-[#A1A1AA]">
+            <span className="font-semibold text-white/90">Note: </span>
+            {order.orderNote}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

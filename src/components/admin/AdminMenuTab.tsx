@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Image as ImageIcon, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { useZaiqaStore } from "../../store/ZaiqaStore";
 import {
   MENU_CATEGORIES,
@@ -12,6 +12,55 @@ import { formatPKR, getSpiceLabel } from "../../utils/format";
 
 const STATIONS: KitchenStation[] = ["Tandoor", "Curry", "Drinks"];
 const SPICE_LEVELS: SpiceLevel[] = [0, 1, 2, 3];
+const MAX_IMAGE_WIDTH = 500;
+const JPEG_QUALITY = 0.7;
+
+async function compressImageToDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please select a valid image file.");
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string" && reader.result.length > 0) {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not read this image file."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Could not read this image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Could not decode this image file."));
+    image.src = rawDataUrl;
+  });
+
+  const naturalWidth = img.naturalWidth || img.width;
+  const naturalHeight = img.naturalHeight || img.height;
+  if (!naturalWidth || !naturalHeight) {
+    throw new Error("Invalid image dimensions.");
+  }
+
+  const scale =
+    naturalWidth > MAX_IMAGE_WIDTH ? MAX_IMAGE_WIDTH / naturalWidth : 1;
+  const width = Math.max(1, Math.round(naturalWidth * scale));
+  const height = Math.max(1, Math.round(naturalHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Your browser could not process this image.");
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+}
 
 interface DishFormState {
   name: string;
@@ -21,6 +70,8 @@ interface DishFormState {
   priceFull: string;
   priceHalf: string;
   spiceLevel: SpiceLevel;
+  allowSpiceChoice: boolean;
+  imageUrl: string;
   allergens: string;
   addonName: string;
   addonPrice: string;
@@ -35,6 +86,8 @@ const EMPTY_FORM: DishFormState = {
   priceFull: "",
   priceHalf: "",
   spiceLevel: 1,
+  allowSpiceChoice: true,
+  imageUrl: "",
   allergens: "",
   addonName: "",
   addonPrice: "",
@@ -50,12 +103,41 @@ function itemToForm(item: MenuItem): DishFormState {
     priceFull: String(item.priceFull),
     priceHalf: typeof item.priceHalf === "number" ? String(item.priceHalf) : "",
     spiceLevel: item.spiceLevel,
+    allowSpiceChoice: item.allowSpiceChoice !== false,
+    imageUrl: item.imageUrl ?? "",
     allergens: item.allergens.join(", "),
     addonName: item.addonName ?? "",
     addonPrice:
       typeof item.addonPrice === "number" ? String(item.addonPrice) : "",
     available: item.available,
   };
+}
+
+function AdminDishThumb({
+  imageUrl,
+  alt,
+}: {
+  imageUrl?: string;
+  alt: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
+  if (!imageUrl || failed) return null;
+
+  return (
+    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#0D0D0D] ring-1 ring-white/10">
+      <img
+        src={imageUrl}
+        alt={alt}
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  );
 }
 
 export function AdminMenuTab() {
@@ -75,6 +157,13 @@ export function AdminMenuTab() {
   const [form, setForm] = useState<DishFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [form.imageUrl]);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -89,6 +178,7 @@ export function AdminMenuTab() {
     setEditingItem(null);
     setForm(EMPTY_FORM);
     setFormError(null);
+    setPreviewFailed(false);
     setModalOpen(true);
   };
 
@@ -96,7 +186,27 @@ export function AdminMenuTab() {
     setEditingItem(item);
     setForm(itemToForm(item));
     setFormError(null);
+    setPreviewFailed(false);
     setModalOpen(true);
+  };
+
+  const handlePhotoUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setFormError(null);
+    setIsCompressingPhoto(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setForm((prev) => ({ ...prev, imageUrl: dataUrl }));
+      setPreviewFailed(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Failed to load image file."
+      );
+    } finally {
+      setIsCompressingPhoto(false);
+    }
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -137,6 +247,8 @@ export function AdminMenuTab() {
       .map((entry) => entry.trim())
       .filter(Boolean);
 
+    const trimmedImageUrl = form.imageUrl.trim();
+
     const payload: Omit<MenuItem, "id"> = {
       name: trimmedName,
       description: trimmedDesc,
@@ -145,6 +257,8 @@ export function AdminMenuTab() {
       priceFull: Math.round(priceFull),
       priceHalf: priceHalf !== undefined ? Math.round(priceHalf) : undefined,
       spiceLevel: form.spiceLevel,
+      allowSpiceChoice: form.allowSpiceChoice,
+      imageUrl: trimmedImageUrl || undefined,
       allergens,
       addonName: addonName || undefined,
       addonPrice: addonPrice !== undefined ? Math.round(addonPrice) : undefined,
@@ -211,14 +325,17 @@ export function AdminMenuTab() {
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-white">
-                      {item.name}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                      {item.category} · {item.station} ·{" "}
-                      {getSpiceLabel(item.spiceLevel)}
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <AdminDishThumb imageUrl={item.imageUrl} alt={item.name} />
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-white">
+                        {item.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                        {item.category} · {item.station} ·{" "}
+                        {getSpiceLabel(item.spiceLevel)}
+                      </p>
+                    </div>
                   </div>
                   <div className="shrink-0 text-right tabular-nums">
                     <p className="text-sm font-bold text-white">
@@ -237,6 +354,11 @@ export function AdminMenuTab() {
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A1A1AA]">
+                  {item.allowSpiceChoice === false && (
+                    <span className="rounded bg-[#0D0D0D] px-2 py-0.5 ring-1 ring-white/10">
+                      Fixed spice
+                    </span>
+                  )}
                   {item.addonName && typeof item.addonPrice === "number" && (
                     <span className="rounded bg-[#0D0D0D] px-2 py-0.5 ring-1 ring-white/10">
                       + {item.addonName} ({formatPKR(item.addonPrice)})
@@ -573,6 +695,101 @@ export function AdminMenuTab() {
                   />
                 </div>
               </div>
+
+              {/* Optional Dish Photo */}
+              <div className="space-y-2.5 rounded-xl bg-[#0D0D0D] p-3.5 ring-1 ring-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="dish-image-url"
+                    className="text-xs font-medium text-[#A1A1AA]"
+                  >
+                    Dish Photo (optional)
+                  </label>
+                  {form.imageUrl.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, imageUrl: "" }));
+                        setPreviewFailed(false);
+                      }}
+                      className="text-xs font-semibold text-red-400 transition-colors hover:text-red-300"
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#171717] ring-1 ring-white/10">
+                    {form.imageUrl.trim() && !previewFailed ? (
+                      <img
+                        src={form.imageUrl.trim()}
+                        alt="Dish preview"
+                        onError={() => setPreviewFailed(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="h-6 w-6 text-[#A1A1AA]/50" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <input
+                      id="dish-image-url"
+                      type="text"
+                      value={
+                        form.imageUrl.startsWith("data:") ? "" : form.imageUrl
+                      }
+                      onChange={(e) =>
+                        setForm({ ...form, imageUrl: e.target.value })
+                      }
+                      placeholder={
+                        form.imageUrl.startsWith("data:")
+                          ? "Uploaded photo ready"
+                          : "Paste image URL (https://...)"
+                      }
+                      className="min-h-[40px] w-full rounded-xl bg-[#171717] px-3 py-1.5 text-xs text-white placeholder-[#A1A1AA]/60 ring-1 ring-white/12 focus:outline-none focus:ring-2 focus:ring-[#FF6B2C]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePhotoUpload}
+                        className="sr-only"
+                      />
+                      <button
+                        type="button"
+                        disabled={isCompressingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-white/15 transition-colors hover:bg-[#222222] disabled:opacity-60"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#FF6B2C]" />
+                        {isCompressingPhoto ? "Compressing..." : "Upload Photo"}
+                      </button>
+                      {previewFailed && form.imageUrl.trim() && (
+                        <span className="text-[11px] text-amber-300">
+                          Couldn&apos;t preview URL
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl bg-[#0D0D0D] px-3.5 py-3 ring-1 ring-white/10">
+                <input
+                  type="checkbox"
+                  checked={form.allowSpiceChoice}
+                  onChange={(e) =>
+                    setForm({ ...form, allowSpiceChoice: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-[#FF6B2C]"
+                />
+                <span className="text-sm font-medium text-white">
+                  Allow customer to choose spice level
+                </span>
+              </label>
 
               <label className="flex cursor-pointer items-center gap-3 rounded-xl bg-[#0D0D0D] px-3.5 py-3 ring-1 ring-white/10">
                 <input

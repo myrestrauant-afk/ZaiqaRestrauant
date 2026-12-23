@@ -274,6 +274,7 @@ export function ViewBillModal({
                 </p>
                 <p className="mt-0.5 text-xs text-[#A1A1AA] capitalize">
                   {entry.size}
+                  {entry.spiceChoice ? ` · ${entry.spiceChoice}` : ""}
                   {addonLabel ? ` · + ${addonLabel}` : ""}
                   {entry.addedAt ? " · Added" : ""}
                 </p>

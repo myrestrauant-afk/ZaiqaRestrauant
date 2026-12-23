@@ -31,6 +31,8 @@ export interface MenuItemRow {
   price_half: number | null;
   allergens: string[] | null;
   spice_level: number;
+  allow_spice_choice?: boolean | null;
+  image_url?: string | null;
   addon_name: string | null;
   addon_price: number | null;
   available: boolean;
@@ -46,6 +48,7 @@ export interface OrderRow {
   bill_requested: boolean | null;
   payment_method: string | null;
   access_token: string | null;
+  order_note?: string | null;
   created_at: string;
   cooking_started_at: string | null;
   paid_at: string | null;
@@ -87,6 +90,11 @@ export interface SettingsRow {
 // ---------------------------------------------------------------------------
 
 export function mapMenuItemFromRow(row: MenuItemRow): MenuItem {
+  const imageUrl =
+    typeof row.image_url === "string" && row.image_url.trim()
+      ? row.image_url.trim()
+      : undefined;
+
   return {
     id: row.id,
     name: row.name,
@@ -100,6 +108,11 @@ export function mapMenuItemFromRow(row: MenuItemRow): MenuItem {
         : undefined,
     allergens: Array.isArray(row.allergens) ? row.allergens : [],
     spiceLevel: (Number(row.spice_level) || 0) as SpiceLevel,
+    allowSpiceChoice:
+      row.allow_spice_choice === null || row.allow_spice_choice === undefined
+        ? true
+        : Boolean(row.allow_spice_choice),
+    imageUrl,
     addonName: row.addon_name ?? undefined,
     addonPrice:
       row.addon_price !== null && row.addon_price !== undefined
@@ -121,6 +134,9 @@ export function mapMenuItemToRow(item: MenuItem): MenuItemRow {
       typeof item.priceHalf === "number" ? item.priceHalf : null,
     allergens: item.allergens ?? [],
     spice_level: item.spiceLevel,
+    allow_spice_choice:
+      item.allowSpiceChoice === undefined ? true : Boolean(item.allowSpiceChoice),
+    image_url: item.imageUrl?.trim() ? item.imageUrl.trim() : null,
     addon_name: item.addonName ?? null,
     addon_price:
       typeof item.addonPrice === "number" ? item.addonPrice : null,
@@ -148,6 +164,13 @@ export function mapMenuItemPatchToRow(
     row.allergens = updates.allergens;
   if ("spiceLevel" in updates && updates.spiceLevel !== undefined)
     row.spice_level = updates.spiceLevel;
+  if ("allowSpiceChoice" in updates)
+    row.allow_spice_choice =
+      updates.allowSpiceChoice === undefined
+        ? true
+        : Boolean(updates.allowSpiceChoice);
+  if ("imageUrl" in updates)
+    row.image_url = updates.imageUrl?.trim() ? updates.imageUrl.trim() : null;
   if ("addonName" in updates) row.addon_name = updates.addonName ?? null;
   if ("addonPrice" in updates)
     row.addon_price =
@@ -164,6 +187,10 @@ export function mapOrderFromRow(row: OrderRow): Order {
     row.payment_method === "Online"
       ? row.payment_method
       : undefined;
+  const orderNote =
+    typeof row.order_note === "string" && row.order_note.trim()
+      ? row.order_note.trim()
+      : undefined;
 
   return {
     id: row.id,
@@ -175,6 +202,7 @@ export function mapOrderFromRow(row: OrderRow): Order {
     billRequested: Boolean(row.bill_requested),
     paymentMethod,
     accessToken: row.access_token ?? undefined,
+    orderNote,
     createdAt: row.created_at,
     cookingStartedAt: row.cooking_started_at ?? undefined,
     paidAt: row.paid_at ?? undefined,
@@ -192,6 +220,7 @@ export function mapOrderToRow(order: Order): OrderRow {
     bill_requested: Boolean(order.billRequested),
     payment_method: order.paymentMethod ?? null,
     access_token: order.accessToken ?? null,
+    order_note: order.orderNote?.trim() ? order.orderNote.trim() : null,
     created_at: order.createdAt,
     cooking_started_at: order.cookingStartedAt ?? null,
     paid_at: order.paidAt ?? null,
@@ -402,6 +431,43 @@ function computeNextSeq(ids: string[]): number {
   return maxSeq + 1;
 }
 
+function findMissingOptionalColumn(
+  err: unknown,
+  candidates: readonly string[]
+): string | null {
+  if (!err || typeof err !== "object") return null;
+  const code = "code" in err ? String((err as { code?: unknown }).code ?? "") : "";
+  const message =
+    "message" in err ? String((err as { message?: unknown }).message ?? "") : "";
+  if (code !== "PGRST204" && code !== "42703") return null;
+  const lower = message.toLowerCase();
+  for (const col of candidates) {
+    if (lower.includes(col.toLowerCase())) return col;
+  }
+  return null;
+}
+
+async function runWithMissingColumnFallback(
+  initialPayload: Record<string, unknown>,
+  optionalColumns: readonly string[],
+  execute: (payload: Record<string, unknown>) => Promise<{ error: unknown }>
+): Promise<void> {
+  const payload: Record<string, unknown> = { ...initialPayload };
+  for (let attempt = 0; attempt <= optionalColumns.length; attempt += 1) {
+    if (Object.keys(payload).length === 0) return;
+    const { error } = await execute(payload);
+    if (!error) return;
+    const missingCol = findMissingOptionalColumn(error, optionalColumns);
+    if (!missingCol || !(missingCol in payload)) {
+      throw error;
+    }
+    console.warn(
+      `[Zaiqa Supabase] Column '${missingCol}' is not in the connected database schema cache yet. Retrying without '${missingCol}'.`
+    );
+    delete payload[missingCol];
+  }
+}
+
 export async function insertOrderWithSafeId(
   orderTemplate: Omit<Order, "id">
 ): Promise<Order> {
@@ -416,38 +482,44 @@ export async function insertOrderWithSafeId(
   const candidateId = `Z-${nextSeq}`;
 
   const firstAttempt: Order = { ...orderTemplate, id: candidateId };
-  const { error: insertError } = await supabase
-    .from("orders")
-    .insert(mapOrderToRow(firstAttempt));
-
-  if (!insertError) {
+  try {
+    await runWithMissingColumnFallback(
+      mapOrderToRow(firstAttempt) as unknown as Record<string, unknown>,
+      ["order_note"],
+      async (payload) => await supabase.from("orders").insert(payload)
+    );
     return firstAttempt;
+  } catch (insertError) {
+    const code =
+      insertError && typeof insertError === "object" && "code" in insertError
+        ? String((insertError as { code?: unknown }).code ?? "")
+        : "";
+    // Handle simultaneous submission primary-key collision (Postgres code 23505)
+    if (code === "23505") {
+      const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
+      const fallbackId = `Z-${nextSeq}-${suffix}`;
+      const retryOrder: Order = { ...orderTemplate, id: fallbackId };
+      await runWithMissingColumnFallback(
+        mapOrderToRow(retryOrder) as unknown as Record<string, unknown>,
+        ["order_note"],
+        async (payload) => await supabase.from("orders").insert(payload)
+      );
+      return retryOrder;
+    }
+    throw insertError;
   }
-
-  // Handle simultaneous submission primary-key collision (Postgres code 23505)
-  if (insertError.code === "23505") {
-    const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
-    const fallbackId = `Z-${nextSeq}-${suffix}`;
-    const retryOrder: Order = { ...orderTemplate, id: fallbackId };
-    const { error: retryError } = await supabase
-      .from("orders")
-      .insert(mapOrderToRow(retryOrder));
-    if (retryError) throw retryError;
-    return retryOrder;
-  }
-
-  throw insertError;
 }
 
 export async function patchOrderRow(
   orderId: string,
   patch: Partial<OrderRow>
 ): Promise<void> {
-  const { error } = await supabase
-    .from("orders")
-    .update(patch)
-    .eq("id", orderId);
-  if (error) throw error;
+  await runWithMissingColumnFallback(
+    patch as unknown as Record<string, unknown>,
+    ["order_note"],
+    async (payload) =>
+      await supabase.from("orders").update(payload).eq("id", orderId)
+  );
 }
 
 export async function insertServiceRequestRow(
@@ -497,22 +569,23 @@ export async function upsertReviewRow(review: OrderReview): Promise<void> {
 }
 
 export async function insertMenuItemRow(item: MenuItem): Promise<void> {
-  const { error } = await supabase
-    .from("menu_items")
-    .insert(mapMenuItemToRow(item));
-  if (error) throw error;
+  await runWithMissingColumnFallback(
+    mapMenuItemToRow(item) as unknown as Record<string, unknown>,
+    ["allow_spice_choice", "image_url"],
+    async (payload) => await supabase.from("menu_items").insert(payload)
+  );
 }
 
 export async function patchMenuItemRow(
   id: string,
   updates: Partial<Omit<MenuItem, "id">>
 ): Promise<void> {
-  const rowPatch = mapMenuItemPatchToRow(updates);
-  const { error } = await supabase
-    .from("menu_items")
-    .update(rowPatch)
-    .eq("id", id);
-  if (error) throw error;
+  await runWithMissingColumnFallback(
+    mapMenuItemPatchToRow(updates) as unknown as Record<string, unknown>,
+    ["allow_spice_choice", "image_url"],
+    async (payload) =>
+      await supabase.from("menu_items").update(payload).eq("id", id)
+  );
 }
 
 export async function deleteMenuItemRow(id: string): Promise<void> {

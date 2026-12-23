@@ -13,8 +13,12 @@ interface CartDrawerProps {
   subtotal: number;
   onClose: () => void;
   onUpdateQuantity: (cartKey: string, delta: number) => void;
-  onPlaceOrder: (payload: { tableNumber: number; customerName: string }) => void;
-  onAppendToOrder?: (orderId: string) => void;
+  onPlaceOrder: (payload: {
+    tableNumber: number;
+    customerName: string;
+    orderNote?: string;
+  }) => void;
+  onAppendToOrder?: (orderId: string, orderNote?: string) => void;
 }
 
 export function CartDrawer({
@@ -34,6 +38,7 @@ export function CartDrawer({
     initialTable !== null ? String(initialTable) : ""
   );
   const [customerName, setCustomerName] = useState("");
+  const [orderNote, setOrderNote] = useState("");
   const [tableTouched, setTableTouched] = useState(false);
   const [nameTouched, setNameTouched] = useState(false);
 
@@ -97,9 +102,11 @@ export function CartDrawer({
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    const trimmedNote = orderNote.trim() || undefined;
     if (addToOrder) {
       if (cart.length === 0) return;
-      onAppendToOrder?.(addToOrder.id);
+      onAppendToOrder?.(addToOrder.id, trimmedNote);
+      setOrderNote("");
       return;
     }
     setTableTouched(true);
@@ -108,9 +115,11 @@ export function CartDrawer({
     onPlaceOrder({
       tableNumber: parsedSelectedTable,
       customerName: trimmedName,
+      orderNote: trimmedNote,
     });
     setSelectedTable(initialTable !== null ? String(initialTable) : "");
     setCustomerName("");
+    setOrderNote("");
     setTableTouched(false);
     setNameTouched(false);
   };
@@ -194,6 +203,19 @@ export function CartDrawer({
                             ? ` · + ${entry.addonName}`
                             : ""}
                         </p>
+                        {entry.spiceChoice && (
+                          <span
+                            className={`mt-1.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${
+                              entry.spiceChoice === "Spicy"
+                                ? "bg-red-500/15 text-red-300 ring-red-500/35"
+                                : entry.spiceChoice === "Medium"
+                                  ? "bg-amber-500/15 text-amber-300 ring-amber-500/35"
+                                  : "bg-emerald-500/12 text-emerald-300 ring-emerald-500/30"
+                            }`}
+                          >
+                            {entry.spiceChoice}
+                          </span>
+                        )}
                         <p className="mt-1.5 text-sm font-semibold text-white tabular-nums">
                           {formatPKR(lineTotal)}
                         </p>
@@ -335,6 +357,26 @@ export function CartDrawer({
                   </div>
                 </div>
               )}
+
+              {/* Optional Order Note / Special Instructions (both new & addTo modes) */}
+              <div className="border-t border-white/8 pt-4">
+                <label
+                  htmlFor="cart-order-note"
+                  className="mb-1.5 block text-sm font-medium text-white"
+                >
+                  Order Note / Special Instructions{" "}
+                  <span className="font-normal text-[#A1A1AA]">(Optional)</span>
+                </label>
+                <textarea
+                  id="cart-order-note"
+                  rows={2}
+                  maxLength={300}
+                  value={orderNote}
+                  onChange={(event) => setOrderNote(event.target.value)}
+                  placeholder="e.g., Less oil, no onions, extra crispy naan..."
+                  className="w-full resize-none rounded-xl bg-[#0D0D0D] px-3.5 py-2.5 text-sm text-white placeholder-[#A1A1AA]/70 ring-1 ring-white/12 transition-colors focus:outline-none focus:ring-2 focus:ring-[#FF6B2C]"
+                />
+              </div>
             </div>
           )}
         </div>

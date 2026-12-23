@@ -13,9 +13,15 @@ interface DishCardProps {
 
 export function DishCard({ item, onSelect, onQuickAdd }: DishCardProps) {
   const [justAdded, setJustAdded] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const visual = getDishVisual(item.id, item.category);
   const hasHalf = typeof item.priceHalf === "number";
   const startingPrice = hasHalf ? item.priceHalf! : item.priceFull;
+  const showPhoto = Boolean(item.imageUrl && !imgError);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item.imageUrl]);
 
   useEffect(() => {
     if (!justAdded) return;
@@ -44,14 +50,23 @@ export function DishCard({ item, onSelect, onQuickAdd }: DishCardProps) {
       aria-label={`${item.name}, ${hasHalf ? "from " : ""}${formatPKR(startingPrice)}. Tap for details.`}
       className="group flex h-full cursor-pointer items-stretch gap-3.5 rounded-2xl bg-[#171717] p-3.5 ring-1 ring-white/8 transition-all duration-150 hover:bg-[#1E1E1E] hover:ring-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF6B2C] active:scale-[0.99] sm:flex-col sm:gap-0 sm:p-4"
     >
-      {/* Clean local visual tile — zero external image URLs */}
+      {/* Dish photo when available, otherwise clean local emoji tile */}
       <div
-        className={`relative flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${visual.tint} ring-1 ring-white/6 sm:h-36 sm:w-full`}
-        aria-hidden="true"
+        className={`relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${visual.tint} ring-1 ring-white/6 sm:h-36 sm:w-full`}
+        aria-hidden={!showPhoto}
       >
-        <span className="text-4xl transition-transform duration-200 group-hover:scale-105 sm:text-5xl">
-          {visual.emoji}
-        </span>
+        {showPhoto ? (
+          <img
+            src={item.imageUrl}
+            alt={item.name}
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+          />
+        ) : (
+          <span className="text-4xl transition-transform duration-200 group-hover:scale-105 sm:text-5xl">
+            {visual.emoji}
+          </span>
+        )}
       </div>
 
       {/* Dish metadata & price */}

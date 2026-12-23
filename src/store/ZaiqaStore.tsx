@@ -56,18 +56,21 @@ import type {
   RestaurantSettings,
   ServiceRequest,
   ServiceRequestType,
+  SpiceChoice,
 } from "../types/restaurant";
 
 interface AddToCartInput {
   item: MenuItem;
   size: ItemSize;
   includeAddon: boolean;
+  spiceChoice?: SpiceChoice;
   quantity: number;
 }
 
 interface PlaceOrderInput {
   tableNumber: number;
   customerName: string;
+  orderNote?: string;
 }
 
 interface CreateServiceRequestInput {
@@ -104,7 +107,10 @@ interface ZaiqaStoreValue {
   clearCart: () => void;
   clearActiveOrder: () => void;
   placeOrder: (input: PlaceOrderInput) => Promise<Order | null>;
-  appendItemsToOrder: (orderId: string) => Promise<Order | null>;
+  appendItemsToOrder: (
+    orderId: string,
+    additionalNote?: string
+  ) => Promise<Order | null>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   markOrderAsPaid: (orderId: string, paymentMethod?: PaymentMethod) => void;
   getOrderById: (orderId: string | undefined) => Order | undefined;
@@ -163,9 +169,10 @@ const ZaiqaStoreContext = createContext<ZaiqaStoreValue | null>(null);
 export function buildCartKey(
   itemId: string,
   size: ItemSize,
-  includeAddon: boolean
+  includeAddon: boolean,
+  spiceChoice?: SpiceChoice
 ): string {
-  return `${itemId}__${size}__${includeAddon ? "addon" : "base"}`;
+  return `${itemId}__${size}__${includeAddon ? "addon" : "base"}__${spiceChoice ?? "default"}`;
 }
 
 export function calculateUnitPrice(
@@ -446,7 +453,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
   }, [reportError]);
 
   const addToCart = useCallback(
-    ({ item, size, includeAddon, quantity }: AddToCartInput) => {
+    ({ item, size, includeAddon, spiceChoice, quantity }: AddToCartInput) => {
       if (!item.available || quantity <= 0) return;
 
       const resolvedSize: ItemSize =
@@ -455,7 +462,14 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
         includeAddon &&
         Boolean(item.addonName) &&
         typeof item.addonPrice === "number";
-      const cartKey = buildCartKey(item.id, resolvedSize, resolvedAddon);
+      const resolvedSpiceChoice: SpiceChoice | undefined =
+        item.allowSpiceChoice !== false ? spiceChoice : undefined;
+      const cartKey = buildCartKey(
+        item.id,
+        resolvedSize,
+        resolvedAddon,
+        resolvedSpiceChoice
+      );
       const unitPrice = calculateUnitPrice(item, resolvedSize, resolvedAddon);
 
       setCart((prev) => {
@@ -477,6 +491,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
           size: resolvedSize,
           hasHalfOption: typeof item.priceHalf === "number",
           includeAddon: resolvedAddon,
+          spiceChoice: resolvedSpiceChoice,
           addonName: resolvedAddon ? item.addonName : undefined,
           addonPrice: resolvedAddon ? item.addonPrice : undefined,
           unitPrice,
@@ -527,8 +542,10 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
     async ({
       tableNumber,
       customerName,
+      orderNote,
     }: PlaceOrderInput): Promise<Order | null> => {
       const trimmedName = customerName.trim();
+      const trimmedNote = orderNote?.trim() || undefined;
       if (!trimmedName || cart.length === 0) return null;
       if (
         !Number.isInteger(tableNumber) ||
@@ -556,6 +573,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
         station: entry.station,
         size: entry.size,
         includeAddon: entry.includeAddon,
+        ...(entry.spiceChoice ? { spiceChoice: entry.spiceChoice } : {}),
         unitPrice: entry.unitPrice,
         quantity: entry.quantity,
       }));
@@ -573,6 +591,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
         totalPrice,
         status: "pending_approval",
         billRequested: false,
+        orderNote: trimmedNote,
         createdAt: new Date().toISOString(),
         accessToken,
       };
@@ -598,7 +617,10 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
   );
 
   const appendItemsToOrder = useCallback(
-    async (orderId: string): Promise<Order | null> => {
+    async (
+      orderId: string,
+      additionalNote?: string
+    ): Promise<Order | null> => {
       if (cart.length === 0) return null;
       const normalized = orderId.trim().toLowerCase();
       const targetOrder = ordersRef.current.find(
@@ -619,6 +641,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
         station: entry.station,
         size: entry.size,
         includeAddon: entry.includeAddon,
+        ...(entry.spiceChoice ? { spiceChoice: entry.spiceChoice } : {}),
         unitPrice: entry.unitPrice,
         quantity: entry.quantity,
         addedAt,
@@ -635,11 +658,19 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
           ? "pending_approval"
           : targetOrder.status;
 
+      const trimmedAdditional = additionalNote?.trim();
+      const mergedNote = trimmedAdditional
+        ? targetOrder.orderNote
+          ? `${targetOrder.orderNote} | ${trimmedAdditional}`
+          : trimmedAdditional
+        : targetOrder.orderNote;
+
       const updatedOrder: Order = {
         ...targetOrder,
         items: combinedItems,
         totalPrice: recalculatedTotal,
         status: nextStatus,
+        orderNote: mergedNote,
       };
 
       try {
@@ -647,6 +678,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
           items: combinedItems,
           total_price: recalculatedTotal,
           status: nextStatus,
+          order_note: mergedNote?.trim() ? mergedNote.trim() : null,
         });
         localRepository.saveActiveOrderId(updatedOrder.id);
         setActiveOrderId(updatedOrder.id);
@@ -1118,7 +1150,7 @@ export function ZaiqaProvider({ children }: { children: ReactNode }) {
           className="animate-modal-in fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-2xl bg-[#262626] px-4 py-2.5 text-xs font-semibold text-amber-200 shadow-2xl ring-1 ring-amber-500/45 sm:text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-          <span className="truncate">{syncError}</span>
+          <span className="break-words">{syncError}</span>
         </div>
       )}
     </ZaiqaStoreContext.Provider>

@@ -11,6 +11,7 @@ import {
   type ItemSize,
   type MenuCategory,
   type MenuItem,
+  type SpiceChoice,
 } from "../types/restaurant";
 import { formatPKR, parseTableId } from "../utils/format";
 
@@ -84,6 +85,7 @@ export function MenuPage() {
     item: MenuItem;
     size: ItemSize;
     includeAddon: boolean;
+    spiceChoice?: SpiceChoice;
     quantity: number;
   }) => {
     addToCart(payload);
@@ -94,6 +96,7 @@ export function MenuPage() {
   const handlePlaceOrder = async (payload: {
     tableNumber: number;
     customerName: string;
+    orderNote?: string;
   }) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
@@ -107,11 +110,11 @@ export function MenuPage() {
     }
   };
 
-  const handleAppendToOrder = async (orderId: string) => {
+  const handleAppendToOrder = async (orderId: string, orderNote?: string) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const updated = await appendItemsToOrder(orderId);
+      const updated = await appendItemsToOrder(orderId, orderNote);
       if (!updated) return;
       setIsCartOpen(false);
       navigate(`/order/${updated.id}`);

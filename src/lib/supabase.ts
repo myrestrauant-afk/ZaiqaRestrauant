@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 
-const DEFAULT_SUPABASE_URL = "https://ycttbvtmvwblwcxgwlzu.supabase.co";
+const DEFAULT_SUPABASE_URL = "https://ihzbnneelnrrvgmrwlkg.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY =
-  "sb_publishable_ZPZMbJ6qxTXXiKGKP9Ey_A_h1WthNb8";
+  "sb_publishable_KaoQm4WdW9PC3IImK1zGWg_-FiqYkF1";
 
 function sanitizeEnvValue(raw: string | undefined): string {
   if (typeof raw !== "string") return "";
@@ -31,7 +31,9 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 const rawEnvUrl = sanitizeEnvValue(import.meta.env.VITE_SUPABASE_URL);
-const rawEnvKey = sanitizeEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
+const rawEnvKey =
+  sanitizeEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY) ||
+  sanitizeEnvValue(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 
 const supabaseUrl = rawEnvUrl || sanitizeEnvValue(DEFAULT_SUPABASE_URL);
 const supabaseAnonKey =

@@ -1,10 +1,18 @@
-import { Minus, Plus, X, AlertTriangle, Check } from "lucide-react";
+import { Minus, Plus, X, AlertTriangle, Check, Flame } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getDishVisual } from "../data/dishVisuals";
 import { calculateUnitPrice } from "../store/ZaiqaStore";
-import type { ItemSize, MenuItem } from "../types/restaurant";
+import type { ItemSize, MenuItem, SpiceChoice } from "../types/restaurant";
 import { formatPKR } from "../utils/format";
 import { SpiceIndicator } from "./SpiceIndicator";
+
+const SPICE_CHOICES: SpiceChoice[] = ["Mild", "Medium", "Spicy"];
+
+function getDefaultSpiceChoice(level: MenuItem["spiceLevel"]): SpiceChoice {
+  if (level >= 3) return "Spicy";
+  if (level === 2) return "Medium";
+  return "Mild";
+}
 
 interface DishDetailModalProps {
   item: MenuItem | null;
@@ -13,6 +21,7 @@ interface DishDetailModalProps {
     item: MenuItem;
     size: ItemSize;
     includeAddon: boolean;
+    spiceChoice?: SpiceChoice;
     quantity: number;
   }) => void;
 }
@@ -23,15 +32,20 @@ export function DishDetailModal({
   onAdd,
 }: DishDetailModalProps) {
   const hasHalf = Boolean(item && typeof item.priceHalf === "number");
+  const allowSpiceChoice = Boolean(item && item.allowSpiceChoice !== false);
   const [size, setSize] = useState<ItemSize>("full");
   const [includeAddon, setIncludeAddon] = useState(false);
+  const [spiceChoice, setSpiceChoice] = useState<SpiceChoice>("Mild");
   const [quantity, setQuantity] = useState(1);
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     if (!item) return;
     setSize("full");
     setIncludeAddon(false);
+    setSpiceChoice(getDefaultSpiceChoice(item.spiceLevel));
     setQuantity(1);
+    setImgError(false);
   }, [item]);
 
   useEffect(() => {
@@ -54,6 +68,7 @@ export function DishDetailModal({
   const unitPrice = calculateUnitPrice(item, size, includeAddon);
   const totalPrice = unitPrice * quantity;
   const hasAddon = Boolean(item.addonName && typeof item.addonPrice === "number");
+  const showPhoto = Boolean(item.imageUrl && !imgError);
 
   const handleConfirm = () => {
     if (!item.available) return;
@@ -61,6 +76,7 @@ export function DishDetailModal({
       item,
       size: hasHalf ? size : "full",
       includeAddon: hasAddon ? includeAddon : false,
+      spiceChoice: allowSpiceChoice ? spiceChoice : undefined,
       quantity,
     });
     onClose();
@@ -103,12 +119,21 @@ export function DishDetailModal({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-5 pb-6 pt-3 sm:p-6">
-          {/* Artwork Banner */}
+          {/* Artwork / Photo Banner */}
           <div
-            className={`flex h-40 w-full items-center justify-center rounded-2xl bg-gradient-to-br ${visual.tint} ring-1 ring-white/6`}
-            aria-hidden="true"
+            className={`flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br ${visual.tint} ring-1 ring-white/6 sm:h-48`}
+            aria-hidden={!showPhoto}
           >
-            <span className="text-7xl">{visual.emoji}</span>
+            {showPhoto ? (
+              <img
+                src={item.imageUrl}
+                alt={item.name}
+                onError={() => setImgError(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="text-7xl">{visual.emoji}</span>
+            )}
           </div>
 
           {/* Header & Meta */}
@@ -183,6 +208,41 @@ export function DishDetailModal({
                       <span className="text-xs text-[#A1A1AA] tabular-nums">
                         {formatPKR(optionPrice)}
                       </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Customer Spice Level Choice (Admin-controlled) */}
+          {allowSpiceChoice && (
+            <div className="mt-5 border-t border-white/8 pt-4">
+              <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-white">
+                <Flame className="h-4 w-4 text-[#FF6B2C]" />
+                Spice Level Preference
+              </p>
+              <div
+                className="grid grid-cols-3 gap-2.5"
+                role="radiogroup"
+                aria-label="Choose spice level"
+              >
+                {SPICE_CHOICES.map((choice) => {
+                  const selected = spiceChoice === choice;
+                  return (
+                    <button
+                      key={choice}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setSpiceChoice(choice)}
+                      className={`flex min-h-[46px] items-center justify-center rounded-2xl px-3 py-2 text-sm font-semibold ring-1 transition-all duration-150 ${
+                        selected
+                          ? "bg-[#FF6B2C]/15 text-white ring-[#FF6B2C]"
+                          : "bg-[#0D0D0D] text-[#A1A1AA] ring-white/10 hover:text-white hover:ring-white/20"
+                      }`}
+                    >
+                      {choice}
                     </button>
                   );
                 })}

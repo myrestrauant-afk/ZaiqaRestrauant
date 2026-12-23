@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, BellRing, Clock, Lock } from "lucide-react";
+import { ArrowLeft, BellRing, Clock, Lock, MessageSquareText } from "lucide-react";
 import { FloorTableDrawer } from "../components/FloorTableDrawer";
 import { PIN_SESSION_KEYS } from "../components/StaffPinGate";
 import { ZaiqaLogo } from "../components/ZaiqaLogo";
@@ -364,6 +364,17 @@ export function FloorPage() {
                             #{order.id} · {itemCount}{" "}
                             {itemCount === 1 ? "item" : "items"}
                           </p>
+                          {order.orderNote?.trim() && (
+                            <p
+                              title={order.orderNote.trim()}
+                              className="mt-1.5 flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-[#FF6B2C]/45"
+                            >
+                              <MessageSquareText className="h-3 w-3 shrink-0 text-[#FF6B2C]" />
+                              <span className="truncate">
+                                Note: {order.orderNote.trim()}
+                              </span>
+                            </p>
+                          )}
                           {requests.length > 0 && (
                             <p className="mt-1 truncate text-xs font-medium text-red-300">
                               {requests.map((r) => r.type).join(", ")}

@@ -70,6 +70,7 @@ export function DigitalReceiptCard({
         : undefined;
       const metaParts = [
         entry.size === "half" ? "Half" : "Full",
+        entry.spiceChoice ?? "",
         addonLabel ? `+ ${addonLabel}` : "",
         entry.addedAt ? "Added" : "",
       ].filter(Boolean);
@@ -216,6 +217,7 @@ export function DigitalReceiptCard({
                     </p>
                     <p className="mt-0.5 text-xs text-[#A1A1AA] capitalize print:text-neutral-600">
                       {entry.size}
+                      {entry.spiceChoice ? ` · ${entry.spiceChoice}` : ""}
                       {addonLabel ? ` · + ${addonLabel}` : ""}
                       {entry.addedAt ? " · Added" : ""}
                     </p>
